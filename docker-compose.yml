@@ -1,0 +1,68 @@
+services:
+  nginx:
+    image: nginx:1.27-alpine
+    ports:
+      - "8080:80"
+    volumes:
+      - ./docker/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_started
+
+  api:
+    build:
+      context: ./apps/api
+    environment:
+      APP_ENV: production
+      PUBLIC_BASE_URL: http://localhost:8080
+      DATABASE_URL: postgresql+psycopg://catqr:catqr@postgres:5432/catqr
+      REDIS_URL: redis://redis:6379/0
+      TOKEN_LENGTH: "12"
+      ALLOW_INSECURE_TOKEN_MUTATIONS: "false"
+      URL_ALLOW_HTTP: "false"
+      URL_BLOCKLIST: localhost,127.0.0.1
+      SECRET_KEY: change-this-production-secret
+      IP_HASH_SECRET: change-this-ip-secret
+      ADMIN_SEED_EMAIL: admin@example.com
+      ADMIN_SEED_PASSWORD: change-me
+      SECURE_COOKIES: "false"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/ready')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  web:
+    build:
+      context: ./apps/web
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: catqr
+      POSTGRES_PASSWORD: catqr
+      POSTGRES_DB: catqr
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U catqr -d catqr"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7-alpine
+    volumes:
+      - redis-data:/data
+
+volumes:
+  postgres-data:
+  redis-data:
+
